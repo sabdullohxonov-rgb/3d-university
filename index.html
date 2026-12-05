@@ -1,0 +1,1642 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>O'zMPU Yangi Kampus — Interaktiv 3D Veb-Xarita</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: grab;
+    }
+    #canvas-container:active {
+      cursor: grabbing;
+    }
+    .glass-panel {
+      background: rgba(15, 23, 42, 0.86);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+    }
+    .glass-light {
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(15, 23, 42, 0.12);
+      color: #0f172a;
+    }
+    .custom-scroll::-webkit-scrollbar {
+      width: 5px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.35);
+      border-radius: 9999px;
+    }
+    .sidebar-transition {
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+    }
+    @media (max-width: 767px) {
+      #sidebar.mobile-closed {
+        transform: translateX(-105%);
+        pointer-events: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- 3D Canvas -->
+  <div id="canvas-container"></div>
+
+  <!-- Hover Tooltip -->
+  <div id="hover-tooltip" class="fixed z-40 pointer-events-none hidden px-3 py-1.5 rounded-lg text-xs font-medium shadow-lg glass-panel text-slate-100 whitespace-nowrap"></div>
+
+  <!-- Top Bar -->
+  <header class="fixed top-3 left-3 right-3 z-30 flex items-center justify-between gap-2 pointer-events-none">
+    <div class="flex items-center gap-2 pointer-events-auto">
+      <button id="btn-toggle-sidebar" title="Xonalar paneli" class="md:hidden glass-panel p-2.5 rounded-xl text-slate-100 hover:bg-slate-800/90 transition shadow-lg">
+        <i data-lucide="menu" class="w-5 h-5"></i>
+      </button>
+      <div class="glass-panel px-3.5 py-2 rounded-xl shadow-lg flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center text-slate-950 font-bold text-sm shadow">
+          3D
+        </div>
+        <div class="leading-tight">
+          <div class="text-xs font-semibold tracking-wider uppercase text-amber-400">O'zMPU · Yangi Kampus</div>
+          <div class="text-sm font-bold text-white hidden sm:block">Interaktiv 3D Xarita va 2-qavat Navigatsiyasi</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- View Mode Switcher -->
+    <div class="glass-panel p-1 rounded-xl shadow-lg flex items-center gap-1 pointer-events-auto">
+      <button id="mode-exterior" class="view-mode-btn px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 bg-amber-400 text-slate-950">
+        <i data-lucide="building-2" class="w-3.5 h-3.5"></i>
+        <span>Tashqi maket</span>
+      </button>
+      <button id="mode-floor2" class="view-mode-btn px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 text-slate-200 hover:bg-slate-700/70">
+        <i data-lucide="layers" class="w-3.5 h-3.5"></i>
+        <span>2-qavat kesmasi</span>
+      </button>
+      <button id="mode-topdown" class="view-mode-btn px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs font-semibold transition flex items-center gap-1.5 text-slate-200 hover:bg-slate-700/70">
+        <i data-lucide="map" class="w-3.5 h-3.5"></i>
+        <span class="hidden sm:inline">Yuqoridan</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Left Sidebar (Search, Filters, Room List, 3-Step Guide) -->
+  <aside id="sidebar" class="sidebar-transition mobile-closed fixed top-16 bottom-3 left-3 z-30 w-80 max-w-[calc(100vw-24px)] glass-panel rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+    <!-- Search Input -->
+    <div class="p-3 border-b border-slate-700/60">
+      <div class="flex items-center justify-between mb-2 md:hidden">
+        <span class="text-xs font-semibold text-slate-300 uppercase tracking-wider">Xonalar va Navigatsiya</span>
+        <button id="btn-close-sidebar" class="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-700/60">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="relative">
+        <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+        <input id="search-input" type="text" placeholder="Xona raqami yoki nomi (masalan: 2128)..." class="w-full bg-slate-900/80 border border-slate-700/80 rounded-xl pl-9 pr-8 py-2 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-amber-400 transition" />
+        <button id="btn-clear-search" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white">
+          <i data-lucide="x-circle" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <!-- Block Filter Pills -->
+      <div class="flex flex-wrap gap-1.5 mt-2.5" id="block-filters">
+        <button data-block="ALL" class="filter-pill px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-amber-400 text-slate-950 transition">Barchasi</button>
+        <button data-block="A" class="filter-pill px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-red-500/20 text-red-300 border border-red-500/30 hover:bg-red-500/30 transition">A blok</button>
+        <button data-block="B" class="filter-pill px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/30 transition">B blok</button>
+        <button data-block="C" class="filter-pill px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-blue-500/20 text-blue-300 border border-blue-500/30 hover:bg-blue-500/30 transition">C blok</button>
+        <button data-block="SERVICE" class="filter-pill px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-700/60 text-slate-200 border border-slate-600/50 hover:bg-slate-700 transition">Xizmatlar</button>
+      </div>
+    </div>
+
+    <!-- Room List -->
+    <div id="room-list" class="flex-1 overflow-y-auto custom-scroll p-2.5 space-y-1.5"></div>
+
+    <!-- Collapsible 3-Step Guide -->
+    <div class="border-t border-slate-700/60 bg-slate-900/60">
+      <button id="btn-toggle-guide" class="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-semibold text-amber-300 hover:bg-slate-800/50 transition">
+        <span class="flex items-center gap-1.5">
+          <i data-lucide="compass" class="w-3.5 h-3.5"></i>
+          3 qadamli kirish yo'riqnomasi
+        </span>
+        <i id="guide-chevron" data-lucide="chevron-up" class="w-4 h-4 transition-transform"></i>
+      </button>
+      <div id="guide-body" class="px-3.5 pb-3 space-y-2 text-[11px] text-slate-300 leading-relaxed">
+        <div class="flex gap-2">
+          <span class="w-4 h-4 rounded-full bg-slate-700 text-white font-bold flex items-center justify-center shrink-0 text-[10px] mt-0.5">1</span>
+          <div><strong class="text-white">Asosiy kirish · 1-qavat:</strong> Katta kirish eshigining o'ng tarafidagi talabalar kirishidan kiring.</div>
+        </div>
+        <div class="flex gap-2">
+          <span class="w-4 h-4 rounded-full bg-slate-700 text-white font-bold flex items-center justify-center shrink-0 text-[10px] mt-0.5">2</span>
+          <div><strong class="text-white">Zinaga boring:</strong> To'g'ri yuring, birinchi chorrahada chapga buriling. ZINA o'ng qo'lingizda.</div>
+        </div>
+        <div class="flex gap-2">
+          <span class="w-4 h-4 rounded-full bg-slate-700 text-white font-bold flex items-center justify-center shrink-0 text-[10px] mt-0.5">3</span>
+          <div><strong class="text-white">2-qavatda blokingizni toping:</strong> <span class="text-red-400 font-semibold">A qizil</span>, <span class="text-emerald-400 font-semibold">B yashil</span>, <span class="text-blue-400 font-semibold">C ko'k</span>.</div>
+        </div>
+        <button id="btn-show-entrance-route" class="w-full mt-1 py-1.5 rounded-lg bg-amber-400/15 border border-amber-400/40 text-amber-300 font-semibold hover:bg-amber-400/25 transition flex items-center justify-center gap-1.5">
+          <i data-lucide="navigation" class="w-3.5 h-3.5"></i>
+          Kirishdan zinagacha yo'lni ko'rsatish
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Right Floating Camera & Scene Controls -->
+  <div class="fixed right-3 top-16 z-20 flex flex-col gap-2">
+    <button id="btn-lighting" title="Kechki maket / Kunduzgi yorug'lik" class="glass-panel p-2.5 rounded-xl text-amber-300 hover:bg-slate-800/90 transition shadow-lg">
+      <i id="icon-lighting" data-lucide="moon" class="w-4 h-4"></i>
+    </button>
+    <button id="btn-autorotate" title="Avto-aylantirish" class="glass-panel p-2.5 rounded-xl text-slate-200 hover:bg-slate-800/90 transition shadow-lg">
+      <i data-lucide="rotate-cw" class="w-4 h-4"></i>
+    </button>
+    <button id="btn-zoom-in" title="Yaqinlashtirish" class="glass-panel p-2.5 rounded-xl text-slate-200 hover:bg-slate-800/90 transition shadow-lg">
+      <i data-lucide="plus" class="w-4 h-4"></i>
+    </button>
+    <button id="btn-zoom-out" title="Uzoqlashtirish" class="glass-panel p-2.5 rounded-xl text-slate-200 hover:bg-slate-800/90 transition shadow-lg">
+      <i data-lucide="minus" class="w-4 h-4"></i>
+    </button>
+    <button id="btn-reset-cam" title="Kamerani tiklash" class="glass-panel p-2.5 rounded-xl text-slate-200 hover:bg-slate-800/90 transition shadow-lg">
+      <i data-lucide="home" class="w-4 h-4"></i>
+    </button>
+  </div>
+
+  <!-- Selected Room Floating Card (Bottom Center/Right) -->
+  <div id="room-detail-card" class="hidden fixed bottom-4 left-3 right-3 md:left-auto md:right-4 md:w-96 z-30 glass-panel rounded-2xl p-4 shadow-2xl border border-amber-400/30">
+    <div class="flex items-start justify-between gap-3">
+      <div>
+        <div class="flex items-center gap-2 mb-1">
+          <span id="detail-badge" class="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-red-500/20 text-red-300 border border-red-500/40">A-1 blok</span>
+          <span id="detail-floor" class="text-[11px] text-slate-400 font-medium">2-qavat</span>
+        </div>
+        <h3 id="detail-title" class="text-base font-bold text-white leading-snug">2128 · Dekanat</h3>
+        <p id="detail-desc" class="text-xs text-slate-300 mt-0.5">A-1 blok, o'ng qanot</p>
+      </div>
+      <button id="btn-close-detail" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-700/60 transition">
+        <i data-lucide="x" class="w-4 h-4"></i>
+      </button>
+    </div>
+
+    <div id="detail-route-box" class="mt-3 p-2.5 rounded-xl bg-slate-900/75 border border-slate-700/70 text-xs text-slate-200 leading-relaxed">
+      <div class="flex items-center gap-1.5 text-amber-300 font-semibold mb-1">
+        <i data-lucide="route" class="w-3.5 h-3.5"></i>
+        <span>3D Marshrut:</span>
+      </div>
+      <p id="detail-route-text" class="text-[11px] text-slate-300"></p>
+    </div>
+
+    <div class="flex items-center gap-2 mt-3">
+      <button id="btn-toggle-route" class="flex-1 py-2 px-3 rounded-xl bg-amber-400 text-slate-950 font-semibold text-xs hover:bg-amber-300 transition flex items-center justify-center gap-1.5">
+        <i data-lucide="navigation-2" class="w-3.5 h-3.5"></i>
+        <span id="btn-route-label">Yo'lni yashirish</span>
+      </button>
+      <button id="btn-focus-room" class="py-2 px-3 rounded-xl bg-slate-800 text-slate-200 font-semibold text-xs hover:bg-slate-700 transition flex items-center gap-1.5 border border-slate-700">
+        <i data-lucide="crosshair" class="w-3.5 h-3.5"></i>
+        <span>Fokus</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Legend Chip (Bottom Right when no room selected, desktop) -->
+  <div id="legend-bar" class="hidden md:flex fixed bottom-3 right-3 z-20 glass-panel px-3.5 py-2 rounded-xl shadow-lg items-center gap-3 text-[11px] text-slate-300">
+    <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-red-600 inline-block"></span>A blok</span>
+    <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-600 inline-block"></span>B blok</span>
+    <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-blue-600 inline-block"></span>C blok</span>
+    <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-amber-400 inline-block"></span>Yo'lak</span>
+    <span class="text-slate-400 pl-1 border-l border-slate-700">Sichqoncha: aylantirish · g'ildirak: zoom</span>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. GROUNDED CAMPUS DATA (From O'zMPU 2-qavat Map & 360° Maket Video)
+    // =========================================================================
+    const BLOCK_COLORS = {
+      A: { hex: 0xdc2626, light: 0xfef2f2, css: '#dc2626', badgeBg: 'bg-red-500/20 text-red-300 border-red-500/40', name: 'A blok (Qizil)' },
+      B: { hex: 0x16a34a, light: 0xf0fdf4, css: '#16a34a', badgeBg: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40', name: 'B blok (Yashil)' },
+      C: { hex: 0x2563eb, light: 0xeff6ff, css: '#2563eb', badgeBg: 'bg-blue-500/20 text-blue-300 border-blue-500/40', name: 'C blok (Ko\'k)' },
+      SERVICE: { hex: 0x334155, light: 0xf1f5f9, css: '#475569', badgeBg: 'bg-slate-600/40 text-slate-200 border-slate-500/50', name: 'Xizmat / Nuqta' }
+    };
+
+    // Waypoint graph for smooth 3D route navigation
+    const WP = {
+      haykal:     { x: -1.0,  z: -19.8, y: 0.6 },
+      roadTurn:   { x: 8.75,  z: -19.8, y: 0.6 },
+      entrance:   { x: 8.75,  z: -14.2, y: 0.8 },
+      corridor1:  { x: 8.75,  z: -9.8,  y: 0.8 },
+      stairsBase: { x: 22.5,  z: -9.8,  y: 0.8 },
+      stairsTop:  { x: 22.5,  z: -8.0,  y: 3.6 },
+      a1Corridor: { x: 22.5,  z: -9.8,  y: 3.6 },
+      a1MidWest:  { x: 8.75,  z: -9.8,  y: 3.6 },
+      a1EastHall: { x: 25.5,  z: -9.8,  y: 3.6 },
+      mainEast:   { x: 25.5,  z: 1.5,   y: 3.6 },
+      mainAB:     { x: 8.75,  z: 1.5,   y: 3.6 },
+      mainBC:     { x: -10.75, z: 1.5,  y: 3.6 },
+      b2Bottom:   { x: 8.75,  z: 15.2,  y: 3.6 },
+      b3Entrance: { x: -1.0,  z: 15.2,  y: 1.2 }
+    };
+
+    const ROOMS = [
+      // --- A-1 BLOK ---
+      { id: '2128', code: '2128', title: 'Dekanat', type: 'Dekanat', block: 'A', zone: 'A-1', floor: '2-qavat', x: 28.5, z: -12.0, w: 4.0, d: 2.8,
+        route: [WP.haykal, WP.roadTurn, WP.entrance, WP.corridor1, WP.stairsBase, WP.stairsTop, WP.a1Corridor, { x: 28.5, z: -9.8, y: 3.6 }, { x: 28.5, z: -12.0, y: 3.6 }],
+        desc: 'A-1 blok yuqori o\'ng burchagida joylashgan dekanat xonasi.',
+        directions: 'Talabalar kirishidan kirib zinadan 2-qavatga chiqing, chapga emas o\'ng tomonga yo\'lak bo\'ylab oxirigacha yuring — Dekanat (2128) chap qo\'lingizda.' },
+      { id: '2155-2132', code: '2155–2132', title: 'Tyutorlar', type: 'Tyutorlar', block: 'A', zone: 'A-1', floor: '2-qavat', x: 22.8, z: -12.0, w: 4.6, d: 2.8,
+        route: [WP.haykal, WP.roadTurn, WP.entrance, WP.corridor1, WP.stairsBase, WP.stairsTop, WP.a1Corridor, { x: 22.8, z: -12.0, y: 3.6 }],
+        desc: 'Tyutorlar xonasi (2155–2132), zina ro\'parasida.',
+        directions: 'Zinadan 2-qavatga chiqqaningizda to\'g\'ringizdagi yo\'lakning qarama-qarshi tomonida.' },
+      { id: '2133', code: '2133', title: 'Seminar xonasi', type: 'Seminar', block: 'A', zone: 'A-1', floor: '2-qavat', x: 17.8, z: -12.0, w: 3.4, d: 2.8,
+        route: [WP.haykal, WP.roadTurn, WP.entrance, WP.corridor1, WP.stairsBase, WP.stairsTop, WP.a1Corridor, { x: 17.8, z: -9.8, y: 3.6 }, { x: 17.8, z: -12.0, y: 3.6 }],
+        desc: 'A-1 blok shimoliy qatoridagi seminar xonasi.',
+        directions: 'Zinadan chiqib chapga buriling, 2-xona o\'ng tomonda.' },
+      { id: '2136', code: '2136', title: 'Seminar xonasi', type: 'Seminar', block: 'A', zone: 'A-1', floor: '2-qavat', x: 12.2, z: -12.0, w: 3.4, d: 2.8,
+        route: [WP.haykal, WP.roadTurn, WP.entrance, WP.corridor1, WP.stairsBase, WP.stairsTop, WP.a1Corridor, { x: 12.2, z: -9.8, y: 3.6 }, { x: 12.2, z: -12.0, y: 3.6 }],
+        desc: 'A-1 blok kirish burchagidagi seminar xonasi.',
+        directions: 'Zinadan chiqib chapga yo\'lak bo\'ylab B blok tomon yuring, oxirgi xona o\'ngda.' },
+      { id: '2142', code: '2142', title: 'Seminar xonasi', type: 'Seminar', block: 'A', zone: 'A-1', floor: '2-qavat', x: 15.2, z: -7.8, w: 3.0, d: 2.4,
+        route: [WP.haykal, WP.roadTurn, WP.entrance, WP.corridor1, WP.stairsBase, WP.stairsTop, WP.a1Corridor, { x: 15.2, z: -9.8, y: 3.6 }, { x: 15.2, z: -7.8, y: 3.6 }],
+        desc: 'A-1 ichki qator seminar xonasi.',
+        directions: 'Zinadan chiqib chapga yuring, chap tomondagi 2-xona.' },
+      { id: '2143', code: '2143', title: 'Seminar xonasi', type: 'Seminar', block: 'A', zone: 'A-1', floor: '2-qavat', x: 18.8, z: -7.8, w: 3.0, d: 2.4,
+        route: [WP.haykal, WP.roadTurn, WP.entrance, WP.corridor1, WP.stairsBase, WP.stairsTop, WP.a1Corridor, { x: 18.8, z: -9.8, y: 3.6 }, { x: 18.8, z: -7.8, y: 3.6 }],
+        desc: 'Zina yonidagi seminar xonasi.',
+        directions: 'Zinadan 2-qavatga chiqqach darhol chap tomonda.' },
+      { id: '2140', code: '2140', title: 'Seminar xonasi', type: 'Seminar', block: 'A', zone: 'A-1', floor: '2-qavat', x: 12.2, z: -6.2, w: 3.2, d: 2.2,
+        route: [WP.haykal, WP.roadTurn, WP.entrance, WP.corridor1, WP.stairsBase, WP.stairsTop, WP.a1Corridor, WP.a1MidWest, { x: 8.75, z: -6.2, y: 3.6 }, { x: 12.2, z: -6.2, y: 3.6 }],
+        desc: 'A-1 g\'arbiy yo\'lak bo\'yidagi seminar xonasi.',
+        directions: 'Zinadan chiqib chapga oxirigacha boring, so\'ng chapga burilib birinchi xona.' },
+      { id: '2139', code: '2139', title: 'Seminar xonasi', type: 'Seminar', block: 'A', zone: 'A-1', floor: '2-qavat', x: 12.2, z: -3.8, w: 3.2, d: 2.2,
+        route: [WP.haykal, WP.roadTurn, WP.entrance, WP.corridor1, WP.stairsBase, WP.stairsTop, WP.a1Corridor, WP.a1MidWest, { x: 8.75, z: -3.8, y: 3.6 }, { x: 12.2, z: -3.8, y: 3.6 }],
+        desc: 'A-1 g\'arbiy yo\'lakdagi o\'rta seminar xonasi.',
+        directions: 'Zinadan chiqib B-A yo\'lagiga o\'ting, chap tomondagi 2-xona.' },
+      { id: '2138', code: '2138', title: 'Seminar xonasi', type: 'Seminar', block: 'A', zone: 'A-1', floor: '2-qavat', x: 12.2, z: -1.4, w: 3.2, d: 2.2,
+        route: [WP.haykal, WP.roadTurn, WP.entrance, WP.corridor1, WP.stairsBase, WP.stairsTop, WP.a1Corridor, WP.a1MidWest, { x: 8.75, z: -1.4, y: 3.6 }, { x: 12.2, z: -1.4, y: 3.6 }],
+        desc: 'Asosiy yo\'lak kesishmasiga yaqin seminar xonasi.',
+        directions: 'Zinadan chiqib B-A yo\'lagi bo\'ylab asosiy yo\'lak tomon yuring, chapda.' },
+      { id: '2148', code: '2148', title: 'Seminar xonasi', type: 'Seminar', block: 'A', zone: 'A-1', floor: '2-qavat', x: 22.8, z: -5.2, w: 3.2, d: 2.2,
+        route: [WP.haykal, WP.roadTurn, WP.entrance, WP.corridor1, WP.stairsBase, WP.stairsTop, WP.a1Corridor, WP.a1EastHall, { x: 25.5, z: -5.2, y: 3.6 }, { x: 22.8, z: -5.2, y: 3.6 }],
+        desc: 'Zina orqasidagi ichki seminar xonasi.',
+        directions: 'Zinadan chiqib o\'ngdagi yo\'lakka buriling, o\'ng tomonda 1-xona.' },
+      { id: '2149', code: '2149', title: 'Seminar xonasi', type: 'Seminar', block: 'A', zone: 'A-1', floor: '2-qavat', x: 22.8, z: -2.8, w: 3.2, d: 2.2,
+        route: [WP.haykal, WP.roadTurn, WP.entrance, WP.corridor1, WP.stairsBase, WP.stairsTop, WP.a1Corridor, WP.a1EastHall, { x: 25.5, z: -2.8, y: 3.6 }, { x: 22.8, z: -2.8, y: 3.6 }],
+        desc: 'A-1 ichki qanotidagi seminar xonasi.',
+        directions: 'Zinadan chiqib o\'ngdagi yo\'lak bo\'ylab yuring, 2148 dan keyingi xona.' },
+      { id: '2123', code: '2123', title: 'Ma\'ruza zali', type: 'Ma\'ruza', block: 'A', zone: 'A-1', floor: '2-qavat', x: 28.5, z: -5.6, w: 3.6, d: 2.8,
+        route: [WP.haykal, WP.roadTurn, WP.entrance, WP.corridor1, WP.stairsBase, WP.stairsTop, WP.a1Corridor, WP.a1EastHall, { x: 25.5, z: -5.6, y: 3.6 }, { x: 28.5, z: -5.6, y: 3.6 }],
+        desc: 'A-1 sharqiy qanotidagi katta ma\'ruza zali.',
+        directions: 'Zinadan chiqib o\'ng yo\'lakka o\'ting, chap tomondagi birinchi katta zal.' },
+      { id: '2120', code: '2120', title: 'Ma\'ruza zali', type: 'Ma\'ruza', block: 'A', zone: 'A-1', floor: '2-qavat', x: 28.5, z: -2.0, w: 3.6, d: 2.8,
+        route: [WP.haykal, WP.roadTurn, WP.entrance, WP.corridor1, WP.stairsBase, WP.stairsTop, WP.a1Corridor, WP.a1EastHall, { x: 25.5, z: -2.0, y: 3.6 }, { x: 28.5, z: -2.0, y: 3.6 }],
+        desc: 'A-1 sharqiy qanot, asosiy yo\'lak yonidagi ma\'ruza zali.',
+        directions: 'Zinadan chiqib o\'ng yo\'lakdan asosiy yo\'lak tomon yuring, 2123 dan keyin.' },
+
+      // --- A-2 BLOK ---
+      { id: '2107', code: '2107', title: 'Kompyuter xonasi', type: 'Kompyuter', block: 'A', zone: 'A-2', floor: '2-qavat', x: 15.6, z: 5.0, w: 3.4, d: 2.6,
+        route: [WP.haykal, WP.roadTurn, WP.entrance, WP.corridor1, WP.stairsBase, WP.stairsTop, WP.a1Corridor, WP.a1EastHall, WP.mainEast, { x: 15.6, z: 1.5, y: 3.6 }, { x: 15.6, z: 5.0, y: 3.6 }],
+        desc: 'A-2 blok kompyuter laboratoriyasi.',
+        directions: 'Zinadan asosiy yo\'lakka tushib o\'ngga buriling, chap tomonda WC dan keyingi xona.' },
+      { id: '2109', code: '2109', title: 'Seminar xonasi', type: 'Seminar', block: 'A', zone: 'A-2', floor: '2-qavat', x: 19.8, z: 5.0, w: 3.4, d: 2.6,
+        route: [WP.haykal, WP.roadTurn, WP.entrance, WP.corridor1, WP.stairsBase, WP.stairsTop, WP.a1Corridor, WP.a1EastHall, WP.mainEast, { x: 19.8, z: 1.5, y: 3.6 }, { x: 19.8, z: 5.0, y: 3.6 }],
+        desc: 'A-2 blok seminar xonasi.',
+        directions: 'Asosiy yo\'lak bo\'ylab A-2 tomonda, 2107 kompyuter xonasi yonida.' },
+      { id: '2115', code: '2115', title: 'Ma\'ruza zali', type: 'Ma\'ruza', block: 'A', zone: 'A-2', floor: '2-qavat', x: 25.5, z: 5.0, w: 3.8, d: 2.6,
+        route: [WP.haykal, WP.roadTurn, WP.entrance, WP.corridor1, WP.stairsBase, WP.stairsTop, WP.a1Corridor, WP.a1EastHall, WP.mainEast, { x: 25.5, z: 5.0, y: 3.6 }],
+        desc: 'A-2 blok katta ma\'ruza zali.',
+        directions: 'Zinadan o\'ng yo\'lak bo\'ylab to\'g\'ri asosiy yo\'lakni kesib o\'ting — to\'g\'ringizda.' },
+      { id: '2112', code: '2112', title: 'Ma\'ruza zali', type: 'Ma\'ruza', block: 'A', zone: 'A-2', floor: '2-qavat', x: 22.4, z: 9.2, w: 3.6, d: 2.8,
+        route: [WP.haykal, WP.roadTurn, WP.entrance, WP.corridor1, WP.stairsBase, WP.stairsTop, WP.a1Corridor, WP.a1EastHall, WP.mainEast, { x: 22.4, z: 7.2, y: 3.6 }, { x: 22.4, z: 9.2, y: 3.6 }],
+        desc: 'A-2 blok janubiy qismidagi ma\'ruza zali.',
+        directions: 'Asosiy yo\'lakdan A-2 blok ichkarisiga kiring, Kafedra (2116) yonida.' },
+      { id: '2116', code: '2116', title: 'Kafedra (Matematika, IT va tabiiy fanlar)', type: 'Kafedra', block: 'A', zone: 'A-2', floor: '2-qavat', x: 27.6, z: 9.2, w: 4.8, d: 3.2,
+        route: [WP.haykal, WP.roadTurn, WP.entrance, WP.corridor1, WP.stairsBase, WP.stairsTop, WP.a1Corridor, WP.a1EastHall, WP.mainEast, { x: 27.6, z: 7.2, y: 3.6 }, { x: 27.6, z: 9.2, y: 3.6 }],
+        desc: 'Matematika, IT va tabiiy fanlar kafedrasi.',
+        directions: 'Asosiy yo\'lakdan A-2 blok o\'ng burchagiga yuring, 2115 ma\'ruza zalidan pastda.' },
+
+      // --- B-1 BLOK ---
+      { id: '2137', code: '2137', title: 'Seminar xonasi', type: 'Seminar', block: 'B', zone: 'B-1', floor: '2-qavat', x: 5.2, z: -10.4, w: 3.4, d: 2.6,
+        route: [WP.haykal, WP.roadTurn, WP.entrance, WP.corridor1, WP.stairsBase, WP.stairsTop, WP.a1Corridor, WP.a1MidWest, { x: 5.2, z: -10.4, y: 3.6 }],
+        desc: 'B-1 blok yuqori o\'ng burchagidagi seminar xonasi.',
+        directions: 'Zinadan chiqib chapga oxirigacha yuring va B-1 blok kirishidan to\'g\'ri o\'ting.' },
+      { id: '2097', code: '2097', title: 'Ma\'ruza zali', type: 'Ma\'ruza', block: 'B', zone: 'B-1', floor: '2-qavat', x: -3.2, z: -5.2, w: 3.8, d: 2.8,
+        route: [WP.haykal, WP.roadTurn, WP.entrance, WP.corridor1, WP.stairsBase, WP.stairsTop, WP.a1Corridor, WP.a1MidWest, WP.mainAB, { x: -3.2, z: 1.5, y: 3.6 }, { x: -3.2, z: -5.2, y: 3.6 }],
+        desc: 'B-1 markaziy ma\'ruza zali (2100 yonida).',
+        directions: 'Asosiy yo\'lak bo\'ylab B blokka o\'ting, o\'ng tomonda markaziy zallar qatorida.' },
+      { id: '2100', code: '2100', title: 'Ma\'ruza zali', type: 'Ma\'ruza', block: 'B', zone: 'B-1', floor: '2-qavat', x: 1.8, z: -5.2, w: 3.8, d: 2.8,
+        route: [WP.haykal, WP.roadTurn, WP.entrance, WP.corridor1, WP.stairsBase, WP.stairsTop, WP.a1Corridor, WP.a1MidWest, WP.mainAB, { x: 1.8, z: 1.5, y: 3.6 }, { x: 1.8, z: -5.2, y: 3.6 }],
+        desc: 'B-1 markaziy ma\'ruza zali (2097 yonida).',
+        directions: 'Asosiy yo\'lak bo\'ylab B-1 blokka kirganda o\'ng tomondagi birinchi katta zal.' },
+
+      // --- B-2 BLOK ---
+      { id: '2090', code: '2090', title: 'Kompyuter xonasi', type: 'Kompyuter', block: 'B', zone: 'B-2', floor: '2-qavat', x: -3.4, z: 4.8, w: 3.6, d: 2.4,
+        route: [WP.haykal, WP.roadTurn, WP.entrance, WP.corridor1, WP.stairsBase, WP.stairsTop, WP.a1Corridor, WP.a1MidWest, WP.mainAB, { x: -3.4, z: 1.5, y: 3.6 }, { x: -3.4, z: 4.8, y: 3.6 }],
+        desc: 'B-2 blok kompyuter sinfi.',
+        directions: 'Asosiy yo\'lak bo\'ylab B-2 tomonda chap qo\'lingizda.' },
+      { id: '2091', code: '2091', title: 'Kompyuter xonasi', type: 'Kompyuter', block: 'B', zone: 'B-2', floor: '2-qavat', x: 1.2, z: 4.8, w: 3.6, d: 2.4,
+        route: [WP.haykal, WP.roadTurn, WP.entrance, WP.corridor1, WP.stairsBase, WP.stairsTop, WP.a1Corridor, WP.a1MidWest, WP.mainAB, { x: 1.2, z: 1.5, y: 3.6 }, { x: 1.2, z: 4.8, y: 3.6 }],
+        desc: 'B-2 blok kompyuter sinfi (2090 yonida).',
+        directions: 'Asosiy yo\'lakdan B-2 blokka o\'tganda chap tomonda.' },
+      { id: '2076', code: '2076', title: 'Kompyuter xonasi', type: 'Kompyuter', block: 'B', zone: 'B-2', floor: '2-qavat', x: 5.5, z: 6.2, w: 3.2, d: 2.6,
+        route: [WP.haykal, WP.roadTurn, WP.entrance, WP.corridor1, WP.stairsBase, WP.stairsTop, WP.a1Corridor, WP.a1MidWest, WP.mainAB, { x: 8.75, z: 6.2, y: 3.6 }, { x: 5.5, z: 6.2, y: 3.6 }],
+        desc: 'B-2 sharqiy chetidagi kompyuter xonasi.',
+        directions: 'A-B yo\'lagidan asosiy yo\'lakni kesib o\'tib o\'ng tomonda birinchi xona.' },
+      { id: '2077', code: '2077', title: 'Kafedra (Ingliz tili, ta\'lim, maktabgacha va boshlang\'ich ta\'lim)', type: 'Kafedra', block: 'B', zone: 'B-2', floor: '2-qavat', x: 1.2, z: 9.0, w: 7.4, d: 2.8,
+        route: [WP.haykal, WP.roadTurn, WP.entrance, WP.corridor1, WP.stairsBase, WP.stairsTop, WP.a1Corridor, WP.a1MidWest, WP.mainAB, { x: 8.75, z: 9.0, y: 3.6 }, { x: 1.2, z: 9.0, y: 3.6 }],
+        desc: 'Ingliz tili, ta\'lim, maktabgacha va boshlang\'ich ta\'lim kafedrasi.',
+        directions: 'B-2 blok markazida, 2076 kompyuter xonasi va seminar xonalari oralig\'ida.' },
+      { id: '2082', code: '2082', title: 'Seminar xonasi', type: 'Seminar', block: 'B', zone: 'B-2', floor: '2-qavat', x: -4.8, z: 12.2, w: 3.4, d: 2.4,
+        route: [WP.haykal, WP.roadTurn, WP.entrance, WP.corridor1, WP.stairsBase, WP.stairsTop, WP.a1Corridor, WP.a1MidWest, WP.mainAB, WP.b2Bottom, { x: -4.8, z: 15.2, y: 3.6 }, { x: -4.8, z: 12.2, y: 3.6 }],
+        desc: 'B-2 blok janubiy qator seminar xonasi.',
+        directions: 'B-2 blok orqa yo\'lagida, 2081 yonida.' },
+      { id: '2081', code: '2081', title: 'Seminar xonasi', type: 'Seminar', block: 'B', zone: 'B-2', floor: '2-qavat', x: -0.6, z: 12.2, w: 3.4, d: 2.4,
+        route: [WP.haykal, WP.roadTurn, WP.entrance, WP.corridor1, WP.stairsBase, WP.stairsTop, WP.a1Corridor, WP.a1MidWest, WP.mainAB, WP.b2Bottom, { x: -0.6, z: 15.2, y: 3.6 }, { x: -0.6, z: 12.2, y: 3.6 }],
+        desc: 'B-2 blok janubiy qator o\'rta seminar xonasi.',
+        directions: 'B-2 blok orqa yo\'lagining markazida.' },
+      { id: '2080', code: '2080', title: 'Seminar xonasi', type: 'Seminar', block: 'B', zone: 'B-2', floor: '2-qavat', x: 3.6, z: 12.2, w: 3.4, d: 2.4,
+        route: [WP.haykal, WP.roadTurn, WP.entrance, WP.corridor1, WP.stairsBase, WP.stairsTop, WP.a1Corridor, WP.a1MidWest, WP.mainAB, WP.b2Bottom, { x: 3.6, z: 15.2, y: 3.6 }, { x: 3.6, z: 12.2, y: 3.6 }],
+        desc: 'B-2 blok janubiy qator seminar xonasi.',
+        directions: 'A-B yo\'lagidan pastga tushib o\'ngga burilganda birinchi seminar xonasi.' },
+
+      // --- B-3 BLOK (OSHXONA) ---
+      { id: 'OSHXONA', code: 'Oshxona', title: 'Talabalar oshxonasi (B-3)', type: 'Oshxona', block: 'B', zone: 'B-3', floor: 'Faqat 1-qavatda', x: -1.0, z: 19.2, w: 9.0, d: 3.8,
+        route: [WP.haykal, WP.roadTurn, WP.entrance, { x: 8.75, z: 15.2, y: 0.8 }, WP.b3Entrance, { x: -1.0, z: 19.2, y: 0.8 }],
+        desc: 'B-3 blokda joylashgan kampus oshxonasi (faqat 1-qavatda).',
+        directions: '2-qavatga chiqmasdan, 1-qavatda A-B yo\'lagi bo\'ylab oxirigacha to\'g\'ri yuring va o\'ngga buriling.' },
+
+      // --- C BLOK ---
+      { id: 'C-1', code: 'C-1', title: 'C blok (Hozircha ishlatilmayapti)', type: 'Blok', block: 'C', zone: 'C-1', floor: '2-qavat', x: -20.5, z: -7.0, w: 12.0, d: 9.0,
+        route: [WP.haykal, WP.roadTurn, WP.entrance, WP.corridor1, WP.stairsBase, WP.stairsTop, WP.a1Corridor, WP.a1MidWest, WP.mainAB, WP.mainBC, { x: -20.5, z: 1.5, y: 3.6 }, { x: -20.5, z: -7.0, y: 3.6 }],
+        desc: 'C-1 qanoti hozircha foydalanishga topshirilmagan.',
+        directions: 'Asosiy yo\'lak bo\'ylab g\'arbga (chapga) oxirigacha yuring — C blok ko\'k rangda belgilangan.' },
+      { id: 'C-2', code: 'C-2', title: 'C blok (Hozircha ishlatilmayapti)', type: 'Blok', block: 'C', zone: 'C-2', floor: '2-qavat', x: -20.5, z: 8.5, w: 12.0, d: 7.5,
+        route: [WP.haykal, WP.roadTurn, WP.entrance, WP.corridor1, WP.stairsBase, WP.stairsTop, WP.a1Corridor, WP.a1MidWest, WP.mainAB, WP.mainBC, { x: -20.5, z: 1.5, y: 3.6 }, { x: -20.5, z: 8.5, y: 3.6 }],
+        desc: 'C-2 qanoti hozircha ishlatilmayapti (WC ochiq).',
+        directions: 'Asosiy yo\'lak bo\'ylab chapga yuring, B-2 dan keyin C-2 joylashgan.' },
+
+      // --- SERVICES & LANDMARKS ---
+      { id: 'ZINA', code: 'ZINA', title: 'Asosiy zina (1→2-qavat)', type: 'Zina', block: 'SERVICE', zone: 'A-1', floor: '1–4-qavat', x: 22.5, z: -7.8, w: 3.0, d: 2.6,
+        route: [WP.haykal, WP.roadTurn, WP.entrance, WP.corridor1, WP.stairsBase, WP.stairsTop],
+        desc: 'Talabalar kirishidan 2-qavatga ko\'tariladigan asosiy zina.',
+        directions: 'Talabalar kirishidan to\'g\'ri yuring, birinchi chorrahada chapga buriling — ZINA o\'ng qo\'lingizda.' },
+      { id: 'WC-A1', code: 'WC (A-1)', title: 'Hojatxona · A-1 blok', type: 'WC', block: 'SERVICE', zone: 'A-1', floor: '2-qavat', x: 22.8, z: -0.6, w: 2.4, d: 1.6,
+        route: [WP.haykal, WP.roadTurn, WP.entrance, WP.corridor1, WP.stairsBase, WP.stairsTop, WP.a1Corridor, WP.a1EastHall, { x: 25.5, z: -0.6, y: 3.6 }, { x: 22.8, z: -0.6, y: 3.6 }],
+        desc: 'A-1 blok janubiy chetidagi hojatxona.',
+        directions: 'Zinadan o\'ng yo\'lakdan pastga tushganda 2149 yonida.' },
+      { id: 'WC-A2', code: 'WC (A-2)', title: 'Hojatxona · A-2 blok', type: 'WC', block: 'SERVICE', zone: 'A-2', floor: '2-qavat', x: 11.8, z: 5.0, w: 2.4, d: 1.8,
+        route: [WP.haykal, WP.roadTurn, WP.entrance, WP.corridor1, WP.stairsBase, WP.stairsTop, WP.a1Corridor, WP.a1MidWest, WP.mainAB, { x: 11.8, z: 1.5, y: 3.6 }, { x: 11.8, z: 5.0, y: 3.6 }],
+        desc: 'A-2 blok kirishidagi hojatxona (2107 yonida).',
+        directions: 'Asosiy yo\'lak va A-B chorrahasidan A-2 ga kirishda darhol o\'ngda.' },
+      { id: 'WC-C2', code: 'WC (C-2)', title: 'Hojatxona · C-2 blok', type: 'WC', block: 'SERVICE', zone: 'C-2', floor: '2-qavat', x: -13.6, z: 4.6, w: 2.4, d: 1.8,
+        route: [WP.haykal, WP.roadTurn, WP.entrance, WP.corridor1, WP.stairsBase, WP.stairsTop, WP.a1Corridor, WP.a1MidWest, WP.mainAB, WP.mainBC, { x: -13.6, z: 4.6, y: 3.6 }],
+        desc: 'C-2 blok burchagidagi hojatxona.',
+        directions: 'Asosiy yo\'lak bo\'ylab B-C chorrahasiga boring, chap burchakda.' },
+      { id: 'HAYKAL', code: 'Haykal', title: 'Markaziy haykal (Mo\'ljal)', type: 'Mo\'ljal', block: 'SERVICE', zone: 'Tashqari', floor: '1-qavat', x: -1.0, z: -19.8, w: 2.4, d: 2.4,
+        route: [WP.haykal, WP.roadTurn, WP.entrance, WP.corridor1, WP.stairsBase, WP.stairsTop],
+        desc: 'Avtomobil yo\'li va Katta eshik oldidagi asosiy mo\'ljal.',
+        directions: 'Haykalga qarab turganda bino oldidagi talabalar kirishi o\'ng tomonda (binoga qaraganda chap eshik).' }
+    ];
+
+    // =========================================================================
+    // 2. APPLICATION STATE
+    // =========================================================================
+    const state = {
+      viewMode: 'exterior',     // 'exterior' | 'floor2' | 'topdown'
+      lightingMode: 'maket',    // 'maket' | 'day'
+      selectedBlock: 'ALL',
+      searchQuery: '',
+      selectedRoomId: null,
+      showRoute: true,
+      autoRotate: false,
+      guideOpen: true,
+      hoveredRoomId: null
+    };
+
+    // =========================================================================
+    // 3. THREE.JS SCENE SETUP
+    // =========================================================================
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0b1120);
+    scene.fog = new THREE.FogExp2(0x0b1120, 0.0042);
+
+    const camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.5, 450);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    container.appendChild(renderer.domElement);
+
+    // Lights
+    const ambientLight = new THREE.AmbientLight(0xcbd5e1, 0.48);
+    scene.add(ambientLight);
+
+    const hemiLight = new THREE.HemisphereLight(0xfef3c7, 0x1e293b, 0.35);
+    scene.add(hemiLight);
+
+    const sunLight = new THREE.DirectionalLight(0xfffbeb, 0.95);
+    sunLight.position.set(42, 68, -46);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.width = 2048;
+    sunLight.shadow.mapSize.height = 2048;
+    sunLight.shadow.camera.near = 10;
+    sunLight.shadow.camera.far = 200;
+    const dShadow = 65;
+    sunLight.shadow.camera.left = -dShadow;
+    sunLight.shadow.camera.right = dShadow;
+    sunLight.shadow.camera.top = dShadow;
+    sunLight.shadow.camera.bottom = -dShadow;
+    sunLight.shadow.bias = -0.0005;
+    scene.add(sunLight);
+
+    // Warm architectural interior glow lights (from the physical maket video)
+    const maketGlowLights = [];
+    const glowPositions = [
+      [-21, 5.5, -7], [-1, 5.5, -7], [19, 5.5, -7],
+      [-21, 5.5, 8], [-1, 5.5, 8], [19, 5.5, 8]
+    ];
+    glowPositions.forEach(([gx, gy, gz]) => {
+      const pl = new THREE.PointLight(0xffb020, 1.15, 28, 1.5);
+      pl.position.set(gx, gy, gz);
+      scene.add(pl);
+      maketGlowLights.push(pl);
+    });
+
+    // =========================================================================
+    // 4. PROCEDURAL TEXTURES (Facade Windows & Floating Labels)
+    // =========================================================================
+    function createFacadeTexture(isWarm) {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 256;
+      const ctx = c.getContext('2d');
+      // White architectural concrete base
+      ctx.fillStyle = isWarm ? '#ece8df' : '#f1f5f9';
+      ctx.fillRect(0, 0, 512, 256);
+
+      // Horizontal floor slab bands (4 stories)
+      const floors = 4;
+      const floorH = 256 / floors;
+      const cols = 16;
+      const colW = 512 / cols;
+
+      for (let f = 0; f < floors; f++) {
+        const y = f * floorH;
+        // Slab band
+        ctx.fillStyle = isWarm ? '#e2ddd2' : '#e2e8f0';
+        ctx.fillRect(0, y, 512, 14);
+        // Windows
+        for (let col = 0; col < cols; col++) {
+          const x = col * colW + 5;
+          const w = colW - 10;
+          const h = floorH - 20;
+          if (isWarm) {
+            const grad = ctx.createLinearGradient(0, y + 14, 0, y + 14 + h);
+            grad.addColorStop(0, f === 3 ? '#d97706' : '#f59e0b');
+            grad.addColorStop(0.5, '#fbbf24');
+            grad.addColorStop(1, '#b45309');
+            ctx.fillStyle = grad;
+          } else {
+            const grad = ctx.createLinearGradient(0, y + 14, 0, y + 14 + h);
+            grad.addColorStop(0, '#334155');
+            grad.addColorStop(0.5, '#64748b');
+            grad.addColorStop(1, '#1e293b');
+            ctx.fillStyle = grad;
+          }
+          ctx.fillRect(x, y + 14, w, h);
+          // Subtle vertical mullion shadow
+          ctx.fillStyle = 'rgba(15,23,42,0.22)';
+          ctx.fillRect(x, y + 14, 2, h);
+        }
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.ClampToEdgeWrapping;
+      tex.anisotropy = 4;
+      return tex;
+    }
+
+    const facadeTexWarm = createFacadeTexture(true);
+    const facadeTexDay = createFacadeTexture(false);
+
+    function createLabelSprite(text, bgColor, textColor = '#ffffff', fontSize = 26) {
+      const c = document.createElement('canvas');
+      const ctx = c.getContext('2d');
+      ctx.font = `700 ${fontSize}px Inter, system-ui, sans-serif`;
+      const metrics = ctx.measureText(text);
+      const padX = 20;
+      const padY = 12;
+      c.width = Math.max(96, Math.ceil(metrics.width + padX * 2));
+      c.height = fontSize + padY * 2;
+
+      ctx.font = `700 ${fontSize}px Inter, system-ui, sans-serif`;
+      // Rounded pill
+      const r = 14;
+      ctx.fillStyle = bgColor;
+      ctx.beginPath();
+      ctx.moveTo(r, 0);
+      ctx.lineTo(c.width - r, 0);
+      ctx.quadraticCurveTo(c.width, 0, c.width, r);
+      ctx.lineTo(c.width, c.height - r);
+      ctx.quadraticCurveTo(c.width, c.height, c.width - r, c.height);
+      ctx.lineTo(r, c.height);
+      ctx.quadraticCurveTo(0, c.height, 0, c.height - r);
+      ctx.lineTo(0, r);
+      ctx.quadraticCurveTo(0, 0, r, 0);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      ctx.fillStyle = textColor;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, c.width / 2, c.height / 2 + 1);
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.minFilter = THREE.LinearFilter;
+      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+      const sprite = new THREE.Sprite(mat);
+      const aspect = c.width / c.height;
+      sprite.scale.set(aspect * 1.9, 1.9, 1);
+      sprite.renderOrder = 20;
+      return sprite;
+    }
+
+    // =========================================================================
+    // 5. BUILD CAMPUS ENVIRONMENT (Matching the Video Maket)
+    // =========================================================================
+    const campusGroup = new THREE.Group();
+    scene.add(campusGroup);
+
+    // Architectural Scale Model Plinth / Base Table
+    const basePlinth = new THREE.Mesh(
+      new THREE.BoxGeometry(118, 2.2, 86),
+      new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.75 })
+    );
+    basePlinth.position.set(4, -1.3, 2);
+    basePlinth.receiveShadow = true;
+    campusGroup.add(basePlinth);
+
+    // Lush Green Campus Lawn
+    const lawn = new THREE.Mesh(
+      new THREE.BoxGeometry(114, 0.35, 82),
+      new THREE.MeshStandardMaterial({ color: 0x3f6a34, roughness: 0.92 })
+    );
+    lawn.position.set(4, -0.05, 2);
+    lawn.receiveShadow = true;
+    campusGroup.add(lawn);
+
+    // Paved Campus Courtyard / Plaza around Building
+    const plaza = new THREE.Mesh(
+      new THREE.BoxGeometry(70, 0.25, 44),
+      new THREE.MeshStandardMaterial({ color: 0xd6cfc2, roughness: 0.85 })
+    );
+    plaza.position.set(0.5, 0.08, 2);
+    plaza.receiveShadow = true;
+    campusGroup.add(plaza);
+
+    // Main Road ("Avtomobil yo'li") with Blue & Pink/Coral Bike/Pedestrian Lanes (from video)
+    function addRoadStrip(x, z, w, d) {
+      const roadGroup = new THREE.Group();
+      // Asphalt
+      const asphalt = new THREE.Mesh(
+        new THREE.BoxGeometry(w, 0.22, d),
+        new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.88 })
+      );
+      asphalt.position.set(x, 0.14, z);
+      asphalt.receiveShadow = true;
+      roadGroup.add(asphalt);
+      campusGroup.add(roadGroup);
+    }
+
+    // Front main road (Avtomobil yo'li)
+    addRoadStrip(4, -24.5, 108, 5.2);
+    // Blue & Pink accent lanes along front road (signature detail from video)
+    const blueLaneFront = new THREE.Mesh(
+      new THREE.BoxGeometry(108, 0.24, 0.9),
+      new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.7 })
+    );
+    blueLaneFront.position.set(4, 0.15, -27.55);
+    campusGroup.add(blueLaneFront);
+
+    const pinkLaneFront = new THREE.Mesh(
+      new THREE.BoxGeometry(108, 0.24, 0.9),
+      new THREE.MeshStandardMaterial({ color: 0xf472b6, roughness: 0.7 })
+    );
+    pinkLaneFront.position.set(4, 0.15, -28.5);
+    campusGroup.add(pinkLaneFront);
+
+    // Dashed white centerline on front road
+    const dashMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+    for (let dx = -46; dx <= 54; dx += 4.5) {
+      const dash = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.26, 0.22), dashMat);
+      dash.position.set(dx, 0.16, -24.5);
+      campusGroup.add(dash);
+    }
+
+    // Side roads (left & right perimeter loops)
+    addRoadStrip(-48, 2, 4.6, 56);
+    addRoadStrip(55, 2, 4.6, 56);
+    addRoadStrip(4, 30, 108, 4.2);
+
+    // Bronze/Brown Entrance Gate Arch (seen at 0:08–0:09 & 0:18 in video)
+    const gateGroup = new THREE.Group();
+    const gateMat = new THREE.MeshStandardMaterial({ color: 0x7c3f2c, roughness: 0.5, metalness: 0.25 });
+    const leftPillar = new THREE.Mesh(new THREE.BoxGeometry(1.1, 5.0, 1.4), gateMat);
+    leftPillar.position.set(41, 2.5, -21.2);
+    const rightPillar = new THREE.Mesh(new THREE.BoxGeometry(1.1, 5.0, 1.4), gateMat);
+    rightPillar.position.set(41, 2.5, -28.0);
+    const topBeam = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.4, 8.2), gateMat);
+    topBeam.position.set(41, 4.8, -24.6);
+    gateGroup.add(leftPillar, rightPillar, topBeam);
+    gateGroup.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+    campusGroup.add(gateGroup);
+
+    // Parking Lot (Right side of campus, matching video 0:06–0:10)
+    const parkingLot = new THREE.Mesh(
+      new THREE.BoxGeometry(13.5, 0.22, 36),
+      new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.85 })
+    );
+    parkingLot.position.set(43.5, 0.14, 2);
+    parkingLot.receiveShadow = true;
+    campusGroup.add(parkingLot);
+
+    // Parking slot lines & miniature cars
+    const carColors = [0xef4444, 0xf8fafc, 0x1e293b, 0x3b82f6, 0x94a3b8, 0xf59e0b, 0x10b981];
+    function addMiniCar(x, z, rotY, color) {
+      const car = new THREE.Group();
+      const body = new THREE.Mesh(
+        new THREE.BoxGeometry(1.4, 0.55, 2.7),
+        new THREE.MeshStandardMaterial({ color, roughness: 0.35, metalness: 0.3 })
+      );
+      body.position.y = 0.38;
+      const cabin = new THREE.Mesh(
+        new THREE.BoxGeometry(1.15, 0.42, 1.4),
+        new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.2, metalness: 0.5 })
+      );
+      cabin.position.set(0, 0.78, -0.1);
+      car.add(body, cabin);
+      car.position.set(x, 0.2, z);
+      car.rotation.y = rotY;
+      campusGroup.add(car);
+    }
+
+    for (let pz = -13; pz <= 17; pz += 3.0) {
+      const lineL = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.25, 0.12), dashMat);
+      lineL.position.set(39.2, 0.15, pz);
+      const lineR = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.25, 0.12), dashMat);
+      lineR.position.set(47.8, 0.15, pz);
+      campusGroup.add(lineL, lineR);
+
+      // Place cars in alternating bays
+      if ((Math.round(pz) % 6) !== 0) {
+        addMiniCar(39.4, pz + 1.4, Math.PI / 2, carColors[Math.abs(Math.round(pz * 3)) % carColors.length]);
+      }
+      if ((Math.round(pz + 3) % 9) !== 0) {
+        addMiniCar(47.6, pz + 1.4, -Math.PI / 2, carColors[Math.abs(Math.round(pz * 7 + 2)) % carColors.length]);
+      }
+    }
+    // A few cars on the main front road
+    addMiniCar(-18, -23.4, Math.PI / 2, 0xf8fafc);
+    addMiniCar(14, -25.6, -Math.PI / 2, 0xef4444);
+    addMiniCar(-34, -25.6, -Math.PI / 2, 0x1e293b);
+
+    // Park Footpaths (Rear & Left lush park area from video 0:11–0:17)
+    const pathMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.9 });
+    const rearPath = new THREE.Mesh(new THREE.BoxGeometry(62, 0.2, 1.4), pathMat);
+    rearPath.position.set(-10, 0.13, 25.5);
+    campusGroup.add(rearPath);
+    const leftPath = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.2, 34), pathMat);
+    leftPath.position.set(-39, 0.13, 8);
+    campusGroup.add(leftPath);
+
+    // Stylized Architectural Maket Trees
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c4033, roughness: 0.9 });
+    const foliageMats = [
+      new THREE.MeshStandardMaterial({ color: 0x2d6a31, roughness: 0.85 }),
+      new THREE.MeshStandardMaterial({ color: 0x3f8439, roughness: 0.85 }),
+      new THREE.MeshStandardMaterial({ color: 0x529b42, roughness: 0.85 }),
+      new THREE.MeshStandardMaterial({ color: 0x1f5127, roughness: 0.88 })
+    ];
+
+    function addTree(x, z, scale = 1, conical = false) {
+      const t = new THREE.Group();
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.16 * scale, 0.22 * scale, 1.4 * scale, 6), trunkMat);
+      trunk.position.y = 0.7 * scale;
+      const fMat = foliageMats[Math.abs(Math.round(x * 7 + z * 13)) % foliageMats.length];
+      let crown;
+      if (conical) {
+        crown = new THREE.Mesh(new THREE.ConeGeometry(1.15 * scale, 3.0 * scale, 7), fMat);
+        crown.position.y = 2.5 * scale;
+      } else {
+        crown = new THREE.Mesh(new THREE.DodecahedronGeometry(1.25 * scale, 1), fMat);
+        crown.position.y = 2.1 * scale;
+      }
+      crown.castShadow = true;
+      crown.receiveShadow = true;
+      t.add(trunk, crown);
+      t.position.set(x, 0.15, z);
+      campusGroup.add(t);
+    }
+
+    // Place tree clusters matching video landscaping (dense park on left & rear, tree row along parking & front)
+    const treeCoords = [
+      // Front landscaping
+      [-34, -18, 1.1], [-28, -19, 0.9], [-20, -19.5, 1.0], [-13, -18.5, 0.85],
+      [15, -19.2, 0.95], [22, -18.5, 1.1], [29, -19.2, 1.0], [34, -17.5, 1.2],
+      // Left park
+      [-36, -12, 1.2], [-42, -14, 1.3], [-37, -5, 1.0], [-43, -3, 1.25],
+      [-35, 3, 1.15], [-42, 6, 1.3], [-36, 12, 1.1], [-43, 15, 1.35],
+      [-35, 19, 1.2], [-41, 22, 1.3], [-32, 24, 1.15],
+      // Rear park (lush garden)
+      [-24, 21, 1.2], [-18, 23, 1.1], [-14, 26, 1.3], [-6, 26.5, 1.1],
+      [4, 26.5, 1.15], [13, 22, 1.2], [18, 25, 1.3], [24, 21, 1.1],
+      [29, 24, 1.25], [34, 21, 1.1], [22, 18, 0.95], [-24, 18, 1.0],
+      // Tree boulevard between building & parking lot
+      [35, -10, 0.95], [35, -4, 0.95], [35, 2, 0.95], [35, 8, 0.95], [35, 14, 0.95]
+    ];
+    treeCoords.forEach(([tx, tz, sc], idx) => addTree(tx, tz, sc, idx % 3 === 0));
+
+    // Statue ("Haykal") in front of Katta Eshik
+    const statueGroup = new THREE.Group();
+    const pedestal = new THREE.Mesh(
+      new THREE.BoxGeometry(2.2, 1.4, 2.2),
+      new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.6 })
+    );
+    pedestal.position.y = 0.7;
+    const figure = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.32, 0.48, 2.3, 10),
+      new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.35, metalness: 0.75 })
+    );
+    figure.position.y = 2.55;
+    const head = new THREE.Mesh(
+      new THREE.SphereGeometry(0.32, 12, 12),
+      new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.35, metalness: 0.75 })
+    );
+    head.position.y = 3.95;
+    statueGroup.add(pedestal, figure, head);
+    statueGroup.position.set(-1.0, 0.2, -19.8);
+    statueGroup.traverse(m => { if (m.isMesh) m.castShadow = true; });
+    campusGroup.add(statueGroup);
+
+    // =========================================================================
+    // 6. BUILDING STRUCTURE: LOWER BASE (1-2 QAVAT) + UPPER SHELL (3-4 + ROOF)
+    // =========================================================================
+    const lowerBuildingGroup = new THREE.Group();
+    const upperBuildingGroup = new THREE.Group();
+    const floor2InteractiveGroup = new THREE.Group();
+    const exteriorLabelsGroup = new THREE.Group();
+    const floor2LabelsGroup = new THREE.Group();
+
+    campusGroup.add(lowerBuildingGroup);
+    campusGroup.add(floor2InteractiveGroup);
+    campusGroup.add(upperBuildingGroup);
+    campusGroup.add(exteriorLabelsGroup);
+    campusGroup.add(floor2LabelsGroup);
+
+    // Shared architectural materials
+    const facadeMat = new THREE.MeshStandardMaterial({
+      map: facadeTexWarm,
+      roughness: 0.55,
+      metalness: 0.08,
+      emissive: new THREE.Color(0xff9d00),
+      emissiveMap: facadeTexWarm,
+      emissiveIntensity: 0.32
+    });
+    const whiteWallMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.65 });
+    const darkGlassMat = new THREE.MeshStandardMaterial({
+      color: 0x1e293b,
+      roughness: 0.15,
+      metalness: 0.7,
+      emissive: new THREE.Color(0xf59e0b),
+      emissiveIntensity: 0.38
+    });
+    const roofMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.7 });
+    const atriumGlowMat = new THREE.MeshStandardMaterial({
+      color: 0xfde68a,
+      emissive: new THREE.Color(0xf59e0b),
+      emissiveIntensity: 0.75,
+      roughness: 0.3
+    });
+
+    // Ground floor + 2nd floor structural slab (y = 0.2 to y = 3.2)
+    const groundFootprints = [
+      { x: -21, z: 0, w: 18, d: 28 },   // C blok
+      { x: -1,  z: 0, w: 17, d: 28 },   // B blok
+      { x: 20.5, z: 0, w: 21, d: 28 },  // A blok
+      { x: -1,  z: 19, w: 22, d: 6.2 }, // B-3 Oshxona wing (1-2 qavat height)
+      // Connecting corridor bridges
+      { x: -10.75, z: 0, w: 2.6, d: 28 },
+      { x: 8.75,   z: 0, w: 2.6, d: 28 }
+    ];
+
+    groundFootprints.forEach(fp => {
+      const base = new THREE.Mesh(
+        new THREE.BoxGeometry(fp.w, 3.0, fp.d),
+        new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 })
+      );
+      base.position.set(fp.x, 1.7, fp.z);
+      base.castShadow = true;
+      base.receiveShadow = true;
+      lowerBuildingGroup.add(base);
+    });
+
+    // Ground floor glowing front entrance portals (Katta eshik & Talabalar kirishi)
+    const kattaEshikPortal = new THREE.Mesh(new THREE.BoxGeometry(7.2, 3.0, 0.6), darkGlassMat);
+    kattaEshikPortal.position.set(-1.0, 1.7, -14.1);
+    lowerBuildingGroup.add(kattaEshikPortal);
+
+    const talabalarPortal = new THREE.Mesh(new THREE.BoxGeometry(3.0, 3.0, 0.6), darkGlassMat);
+    talabalarPortal.position.set(8.75, 1.7, -14.1);
+    lowerBuildingGroup.add(talabalarPortal);
+
+    // UPPER SHELL (Floors 3 & 4 + Flat White Roof + 3 Glowing Courtyards from video)
+    // Built as modular wings so the 3 inner courtyards are true recessed light wells!
+    function addUpperWing(x, z, w, d, h = 8.4, yBase = 3.2) {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), facadeMat);
+      mesh.position.set(x, yBase + h / 2, z);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      upperBuildingGroup.add(mesh);
+
+      // White roof parapet cap
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(w + 0.3, 0.45, d + 0.3), roofMat);
+      cap.position.set(x, yBase + h + 0.22, z);
+      cap.castShadow = true;
+      cap.receiveShadow = true;
+      upperBuildingGroup.add(cap);
+    }
+
+    // Perimeter & central spines forming 3 recessed inner courtyards (matching video)
+    // Front facade bar (full width C + B + A)
+    addUpperWing(0.5, -11.2, 61.5, 5.8);
+    // Rear facade bar (full width C + B + A)
+    addUpperWing(0.5, 11.2, 61.5, 5.8);
+    // Left outer wing (C outer)
+    addUpperWing(-27.2, 0, 5.8, 17.0);
+    // Divider spine C-B
+    addUpperWing(-11.2, 0, 5.6, 17.0);
+    // Divider spine B-A
+    addUpperWing(9.2, 0, 5.6, 17.0);
+    // Right outer wing (A outer)
+    addUpperWing(28.2, 0, 6.0, 17.0);
+
+    // Recessed glass entrance atriums on front facade (full height)
+    const frontAtriumLeft = new THREE.Mesh(new THREE.BoxGeometry(4.2, 11.4, 1.2), darkGlassMat);
+    frontAtriumLeft.position.set(-10.75, 5.9, -13.9);
+    upperBuildingGroup.add(frontAtriumLeft);
+
+    const frontAtriumRight = new THREE.Mesh(new THREE.BoxGeometry(4.2, 11.4, 1.2), darkGlassMat);
+    frontAtriumRight.position.set(8.75, 5.9, -13.9);
+    upperBuildingGroup.add(frontAtriumRight);
+
+    // 3 Glowing Inner Courtyard Floors (visible from above in exterior mode, matching video!)
+    const courtyards = [
+      { x: -19.2, z: 0, w: 10.2, d: 16.4 }, // C courtyard
+      { x: -1.0,  z: 0, w: 14.6, d: 16.4 }, // B courtyard
+      { x: 18.6,  z: 0, w: 13.0, d: 16.4 }  // A courtyard
+    ];
+    courtyards.forEach(cy => {
+      const well = new THREE.Mesh(new THREE.PlaneGeometry(cy.w, cy.d), atriumGlowMat);
+      well.rotation.x = -Math.PI / 2;
+      well.position.set(cy.x, 3.6, cy.z);
+      upperBuildingGroup.add(well);
+    });
+
+    // Exterior Landmark Sprites
+    const extLabels = [
+      { text: 'C blok', pos: [-21, 13.5, 0], bg: 'rgba(37, 99, 235, 0.92)' },
+      { text: 'B blok · Katta eshik', pos: [-1, 13.5, -5], bg: 'rgba(22, 163, 74, 0.92)' },
+      { text: 'A blok · Dekanat', pos: [20.5, 13.5, 0], bg: 'rgba(220, 38, 38, 0.92)' },
+      { text: 'Oshxona (B-3)', pos: [-1, 6.2, 19.2], bg: 'rgba(21, 128, 61, 0.92)' },
+      { text: 'Haykal', pos: [-1.0, 5.8, -19.8], bg: 'rgba(217, 119, 6, 0.92)' },
+      { text: 'Talabalar kirishi', pos: [8.75, 5.2, -16.0], bg: 'rgba(15, 23, 42, 0.92)' },
+      { text: 'Avtoturargoh', pos: [43.5, 4.2, 2], bg: 'rgba(51, 65, 85, 0.9)' }
+    ];
+    extLabels.forEach(l => {
+      const sp = createLabelSprite(l.text, l.bg, '#ffffff', 24);
+      sp.position.set(...l.pos);
+      exteriorLabelsGroup.add(sp);
+    });
+
+    // =========================================================================
+    // 7. 2-QAVAT INTERACTIVE FLOOR PLAN LAYER (Inside Building at y = 3.25)
+    // =========================================================================
+    // Color-coded Zone Pads (matching image: A light red, B light green, C light blue)
+    const zonePads = [
+      { x: -21, z: -7, w: 17.5, d: 13.5, color: 0xdbeafe, border: 0x3b82f6 }, // C-1
+      { x: -21, z: 8.5, w: 17.5, d: 10.8, color: 0xdbeafe, border: 0x3b82f6 }, // C-2
+      { x: -1,  z: -7, w: 16.8, d: 13.5, color: 0xdcfce7, border: 0x22c55e }, // B-1
+      { x: -1,  z: 8.5, w: 16.8, d: 10.8, color: 0xdcfce7, border: 0x22c55e }, // B-2
+      { x: -1,  z: 19.2, w: 21.5, d: 5.5, color: 0xdcfce7, border: 0x16a34a }, // B-3 Oshxona
+      { x: 20.5, z: -7, w: 20.5, d: 13.5, color: 0xfee2e2, border: 0xef4444 }, // A-1
+      { x: 20.5, z: 8.5, w: 20.5, d: 10.8, color: 0xfee2e2, border: 0xef4444 } // A-2
+    ];
+
+    zonePads.forEach(zp => {
+      const pad = new THREE.Mesh(
+        new THREE.BoxGeometry(zp.w, 0.16, zp.d),
+        new THREE.MeshStandardMaterial({ color: zp.color, roughness: 0.7 })
+      );
+      pad.position.set(zp.x, 3.28, zp.z);
+      pad.receiveShadow = true;
+      floor2InteractiveGroup.add(pad);
+    });
+
+    // Golden-Yellow Corridors ("Asosiy yo'lak" & cross corridors from image)
+    const corridorMat = new THREE.MeshStandardMaterial({
+      color: 0xfacc15,
+      emissive: new THREE.Color(0xca8a04),
+      emissiveIntensity: 0.18,
+      roughness: 0.6
+    });
+    const corridors = [
+      { x: 0.5,    z: 1.5,   w: 61.5, d: 2.6 },  // Asosiy yo'lak (horizontal)
+      { x: -10.75, z: 0.5,   w: 2.4,  d: 29.0 }, // C-B vertical corridor
+      { x: 8.75,   z: 0.5,   w: 2.4,  d: 29.0 }, // B-A vertical corridor
+      { x: 19.5,   z: -9.8,  w: 21.5, d: 1.8 },  // A-1 upper horizontal corridor (to Zina & Dekanat)
+      { x: 25.5,   z: -4.2,  w: 1.8,  d: 11.4 }, // A-1 right vertical hall
+      { x: -1.0,   z: 15.2,  w: 22.0, d: 1.8 }   // Rear corridor above B-3 Oshxona
+    ];
+    corridors.forEach(c => {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(c.w, 0.2, c.d), corridorMat);
+      mesh.position.set(c.x, 3.31, c.z);
+      floor2InteractiveGroup.add(mesh);
+    });
+
+    // Interactive 3D Room Blocks + Sprites
+    const roomMeshes = new Map();
+    const roomSprites = new Map();
+    const clickableMeshes = [];
+
+    ROOMS.forEach(room => {
+      if (room.id === 'HAYKAL') return; // Haykal already exists outside
+
+      const bColor = BLOCK_COLORS[room.block].hex;
+      const isDarkAccent = room.type === 'Dekanat' || room.type === 'Kafedra' || room.type === 'Tyutorlar';
+      const baseColor = isDarkAccent
+        ? new THREE.Color(bColor).multiplyScalar(0.68).getHex()
+        : (room.type === 'Zina' ? 0x0f172a : (room.type === 'Oshxona' ? 0x15803d : bColor));
+
+      const height = room.type === 'Oshxona' ? 1.5 : (room.type === 'Zina' ? 1.8 : 1.35);
+      const yPos = room.id === 'OSHXONA' ? 1.65 : 3.38 + height / 2;
+
+      const mat = new THREE.MeshStandardMaterial({
+        color: baseColor,
+        roughness: 0.45,
+        metalness: 0.12,
+        emissive: new THREE.Color(baseColor),
+        emissiveIntensity: 0.14
+      });
+
+      const geo = new THREE.BoxGeometry(room.w, height, room.d);
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(room.x, yPos, room.z);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.userData = { roomId: room.id, baseColor, baseY: yPos };
+
+      floor2InteractiveGroup.add(mesh);
+      roomMeshes.set(room.id, mesh);
+      clickableMeshes.push(mesh);
+
+      // Room Floating Label Sprite
+      const labelBg = room.type === 'Zina' ? 'rgba(15, 23, 42, 0.94)' : BLOCK_COLORS[room.block].css;
+      const shortLabel = (room.type === 'Dekanat' || room.type === 'Kafedra' || room.type === 'Tyutorlar')
+        ? `${room.code} · ${room.type}`
+        : room.code;
+      const sp = createLabelSprite(shortLabel, labelBg, '#ffffff', 22);
+      sp.position.set(room.x, yPos + height / 2 + 1.15, room.z);
+      sp.scale.multiplyScalar(0.72);
+      floor2LabelsGroup.add(sp);
+      roomSprites.set(room.id, sp);
+    });
+
+    // Add Haykal invisible click target for raycasting
+    const haykalHit = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.8, 1.8, 4.5, 8),
+      new THREE.MeshBasicMaterial({ visible: false })
+    );
+    haykalHit.position.set(-1.0, 2.2, -19.8);
+    haykalHit.userData = { roomId: 'HAYKAL' };
+    campusGroup.add(haykalHit);
+    clickableMeshes.push(haykalHit);
+
+    // Selection Pulsing Beacon Ring
+    const beaconGroup = new THREE.Group();
+    beaconGroup.visible = false;
+    const beaconRing = new THREE.Mesh(
+      new THREE.RingGeometry(1.4, 2.0, 32),
+      new THREE.MeshBasicMaterial({ color: 0xfbbf24, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
+    );
+    beaconRing.rotation.x = -Math.PI / 2;
+    const beaconPin = new THREE.Mesh(
+      new THREE.ConeGeometry(0.65, 1.6, 8),
+      new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xf59e0b, emissiveIntensity: 0.8 })
+    );
+    beaconPin.rotation.x = Math.PI;
+    beaconPin.position.y = 3.2;
+    beaconGroup.add(beaconRing, beaconPin);
+    campusGroup.add(beaconGroup);
+
+    // =========================================================================
+    // 8. ANIMATED 3D NAVIGATION ROUTE
+    // =========================================================================
+    const routeGroup = new THREE.Group();
+    campusGroup.add(routeGroup);
+    let routeCurve = null;
+    const routeDots = [];
+
+    function build3DRoute(points) {
+      // Clear previous route
+      while (routeGroup.children.length > 0) {
+        const child = routeGroup.children[0];
+        if (child.geometry) child.geometry.dispose();
+        routeGroup.remove(child);
+      }
+      routeDots.length = 0;
+      routeCurve = null;
+
+      if (!points || points.length < 2 || !state.showRoute) return;
+
+      const vectors = points.map(p => new THREE.Vector3(p.x, p.y + 0.55, p.z));
+      routeCurve = new THREE.CatmullRomCurve3(vectors, false, 'catmullrom', 0.08);
+
+      const tubeGeo = new THREE.TubeGeometry(routeCurve, 72, 0.28, 8, false);
+      const tubeMat = new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        emissive: new THREE.Color(0x0284c7),
+        emissiveIntensity: 0.95,
+        transparent: true,
+        opacity: 0.92
+      });
+      const tube = new THREE.Mesh(tubeGeo, tubeMat);
+      routeGroup.add(tube);
+
+      // Animated flowing directional beads
+      const dotGeo = new THREE.SphereGeometry(0.45, 12, 12);
+      const dotMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+      const dotCount = 12;
+      for (let i = 0; i < dotCount; i++) {
+        const dot = new THREE.Mesh(dotGeo, dotMat);
+        routeGroup.add(dot);
+        routeDots.push({ mesh: dot, offset: i / dotCount });
+      }
+    }
+
+    // =========================================================================
+    // 9. SMOOTH CUSTOM ORBIT / PAN / ZOOM CAMERA CONTROLLER
+    // =========================================================================
+    const camCtrl = {
+      target: new THREE.Vector3(2, 2, -2),
+      desiredTarget: new THREE.Vector3(2, 2, -2),
+      theta: -0.58,          // azimuth
+      desiredTheta: -0.58,
+      phi: 0.98,             // polar angle
+      desiredPhi: 0.98,
+      radius: 82,
+      desiredRadius: 82,
+      minRadius: 18,
+      maxRadius: 155,
+      isDragging: false,
+      isPanning: false,
+      lastX: 0,
+      lastY: 0,
+      downX: 0,
+      downY: 0,
+      pinchDist: 0
+    };
+
+    function setCameraPreset(mode) {
+      if (mode === 'exterior') {
+        camCtrl.desiredTarget.set(2, 2, -2);
+        camCtrl.desiredTheta = -0.58;
+        camCtrl.desiredPhi = 0.98;
+        camCtrl.desiredRadius = 82;
+      } else if (mode === 'floor2') {
+        camCtrl.desiredTarget.set(2, 3.2, 0);
+        camCtrl.desiredTheta = 0.0;
+        camCtrl.desiredPhi = 0.68;
+        camCtrl.desiredRadius = 64;
+      } else if (mode === 'topdown') {
+        camCtrl.desiredTarget.set(1, 3.2, 1);
+        camCtrl.desiredTheta = 0.0;
+        camCtrl.desiredPhi = 0.06;
+        camCtrl.desiredRadius = 76;
+      }
+    }
+
+    // Pointer & Touch Events
+    const domEl = renderer.domElement;
+
+    domEl.addEventListener('pointerdown', (e) => {
+      if (e.button === 2 || e.shiftKey) {
+        camCtrl.isPanning = true;
+      } else {
+        camCtrl.isDragging = true;
+      }
+      camCtrl.lastX = e.clientX;
+      camCtrl.lastY = e.clientY;
+      camCtrl.downX = e.clientX;
+      camCtrl.downY = e.clientY;
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (camCtrl.isDragging) {
+        const dx = e.clientX - camCtrl.lastX;
+        const dy = e.clientY - camCtrl.lastY;
+        camCtrl.desiredTheta -= dx * 0.0065;
+        camCtrl.desiredPhi = Math.max(0.05, Math.min(1.42, camCtrl.desiredPhi - dy * 0.0065));
+        camCtrl.lastX = e.clientX;
+        camCtrl.lastY = e.clientY;
+      } else if (camCtrl.isPanning) {
+        const dx = e.clientX - camCtrl.lastX;
+        const dy = e.clientY - camCtrl.lastY;
+        const panSpeed = camCtrl.radius * 0.0014;
+        const right = new THREE.Vector3();
+        const forward = new THREE.Vector3();
+        camera.getWorldDirection(forward);
+        forward.y = 0;
+        forward.normalize();
+        right.crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
+        camCtrl.desiredTarget.addScaledVector(right, -dx * panSpeed);
+        camCtrl.desiredTarget.addScaledVector(forward, dy * panSpeed);
+        camCtrl.lastX = e.clientX;
+        camCtrl.lastY = e.clientY;
+      } else {
+        handleHover(e);
+      }
+    });
+
+    window.addEventListener('pointerup', (e) => {
+      const moved = Math.hypot(e.clientX - camCtrl.downX, e.clientY - camCtrl.downY);
+      if (camCtrl.isDragging && moved < 6 && e.target === domEl) {
+        handleClick(e);
+      }
+      camCtrl.isDragging = false;
+      camCtrl.isPanning = false;
+    });
+
+    domEl.addEventListener('contextmenu', e => e.preventDefault());
+
+    domEl.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const factor = e.deltaY > 0 ? 1.1 : 0.91;
+      camCtrl.desiredRadius = Math.max(camCtrl.minRadius, Math.min(camCtrl.maxRadius, camCtrl.desiredRadius * factor));
+    }, { passive: false });
+
+    // Touch pinch zoom
+    domEl.addEventListener('touchstart', (e) => {
+      if (e.touches.length === 2) {
+        camCtrl.isDragging = false;
+        camCtrl.pinchDist = Math.hypot(
+          e.touches[0].clientX - e.touches[1].clientX,
+          e.touches[0].clientY - e.touches[1].clientY
+        );
+      }
+    }, { passive: true });
+
+    domEl.addEventListener('touchmove', (e) => {
+      if (e.touches.length === 2) {
+        const dist = Math.hypot(
+          e.touches[0].clientX - e.touches[1].clientX,
+          e.touches[0].clientY - e.touches[1].clientY
+        );
+        if (camCtrl.pinchDist > 0) {
+          const scale = camCtrl.pinchDist / dist;
+          camCtrl.desiredRadius = Math.max(camCtrl.minRadius, Math.min(camCtrl.maxRadius, camCtrl.desiredRadius * scale));
+        }
+        camCtrl.pinchDist = dist;
+      }
+    }, { passive: true });
+
+    // =========================================================================
+    // 10. RAYCASTING (Hover & Click 3D Rooms)
+    // =========================================================================
+    const raycaster = new THREE.Raycaster();
+    const pointerNDC = new THREE.Vector2();
+    const tooltipEl = document.getElementById('hover-tooltip');
+
+    function getIntersectedRoom(e) {
+      const rect = domEl.getBoundingClientRect();
+      pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointerNDC, camera);
+      const hits = raycaster.intersectObjects(clickableMeshes, false);
+      if (hits.length > 0) {
+        return hits[0].object.userData.roomId;
+      }
+      return null;
+    }
+
+    function handleHover(e) {
+      if (state.viewMode === 'exterior') {
+        tooltipEl.classList.add('hidden');
+        state.hoveredRoomId = null;
+        return;
+      }
+      const rid = getIntersectedRoom(e);
+      state.hoveredRoomId = rid;
+      if (rid) {
+        const room = ROOMS.find(r => r.id === rid);
+        if (room) {
+          tooltipEl.textContent = `${room.code} · ${room.title} (${room.zone})`;
+          tooltipEl.style.left = `${e.clientX + 14}px`;
+          tooltipEl.style.top = `${e.clientY - 12}px`;
+          tooltipEl.classList.remove('hidden');
+          domEl.style.cursor = 'pointer';
+          return;
+        }
+      }
+      tooltipEl.classList.add('hidden');
+      domEl.style.cursor = 'grab';
+    }
+
+    function handleClick(e) {
+      const rid = getIntersectedRoom(e);
+      if (rid) {
+        selectRoom(rid, true);
+      }
+    }
+
+    // =========================================================================
+    // 11. UI RENDERING & STATE ACTIONS
+    // =========================================================================
+    const roomListEl = document.getElementById('room-list');
+    const detailCardEl = document.getElementById('room-detail-card');
+    const legendBarEl = document.getElementById('legend-bar');
+
+    function setViewMode(mode) {
+      state.viewMode = mode;
+      setCameraPreset(mode);
+
+      document.querySelectorAll('.view-mode-btn').forEach(btn => {
+        btn.classList.remove('bg-amber-400', 'text-slate-950');
+        btn.classList.add('text-slate-200', 'hover:bg-slate-700/70');
+      });
+      const activeBtn = document.getElementById(`mode-${mode}`);
+      if (activeBtn) {
+        activeBtn.classList.add('bg-amber-400', 'text-slate-950');
+        activeBtn.classList.remove('text-slate-200', 'hover:bg-slate-700/70');
+      }
+
+      const showInterior = mode !== 'exterior';
+      exteriorLabelsGroup.visible = !showInterior;
+      floor2LabelsGroup.visible = showInterior;
+    }
+
+    function setLightingMode(mode) {
+      state.lightingMode = mode;
+      const isMaket = mode === 'maket';
+      scene.background.setHex(isMaket ? 0x0b1120 : 0xdbeafe);
+      scene.fog.color.setHex(isMaket ? 0x0b1120 : 0xdbeafe);
+      ambientLight.intensity = isMaket ? 0.48 : 0.85;
+      sunLight.intensity = isMaket ? 0.95 : 1.45;
+      facadeMat.map = isMaket ? facadeTexWarm : facadeTexDay;
+      facadeMat.emissiveMap = isMaket ? facadeTexWarm : null;
+      facadeMat.emissiveIntensity = isMaket ? 0.34 : 0.0;
+      facadeMat.needsUpdate = true;
+      darkGlassMat.emissiveIntensity = isMaket ? 0.38 : 0.05;
+      atriumGlowMat.emissiveIntensity = isMaket ? 0.78 : 0.12;
+      maketGlowLights.forEach(l => l.intensity = isMaket ? 1.15 : 0.0);
+
+      const iconEl = document.getElementById('icon-lighting');
+      if (iconEl) {
+        iconEl.setAttribute('data-lucide', isMaket ? 'moon' : 'sun');
+        lucide.createIcons();
+      }
+    }
+
+    function selectRoom(roomId, autoSwitchToFloor2 = true) {
+      const room = ROOMS.find(r => r.id === roomId);
+      if (!room) return;
+
+      state.selectedRoomId = roomId;
+      state.showRoute = true;
+
+      if (autoSwitchToFloor2 && state.viewMode === 'exterior') {
+        setViewMode('floor2');
+      }
+
+      // Focus camera smoothly on room
+      camCtrl.desiredTarget.set(room.x, room.id === 'OSHXONA' ? 1.5 : 3.5, room.z);
+      if (state.viewMode === 'topdown') {
+        camCtrl.desiredRadius = 42;
+      } else {
+        camCtrl.desiredRadius = 36;
+        camCtrl.desiredPhi = 0.72;
+      }
+
+      // Position beacon
+      const yBeacon = room.id === 'OSHXONA' ? 2.8 : (room.id === 'HAYKAL' ? 4.4 : 5.2);
+      beaconGroup.position.set(room.x, yBeacon, room.z);
+      beaconGroup.visible = true;
+
+      // Draw 3D Route
+      build3DRoute(room.route);
+
+      // Update Detail Card
+      const bInfo = BLOCK_COLORS[room.block];
+      const badgeEl = document.getElementById('detail-badge');
+      badgeEl.className = `px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider border ${bInfo.badgeBg}`;
+      badgeEl.textContent = `${room.zone} · ${room.block === 'SERVICE' ? 'Xizmat' : room.block + ' blok'}`;
+      document.getElementById('detail-floor').textContent = room.floor;
+      document.getElementById('detail-title').textContent = `${room.code} · ${room.title}`;
+      document.getElementById('detail-desc').textContent = room.desc;
+      document.getElementById('detail-route-text').textContent = room.directions;
+      document.getElementById('btn-route-label').textContent = 'Yo\'lni yashirish';
+
+      detailCardEl.classList.remove('hidden');
+      legendBarEl.classList.add('md:hidden');
+
+      // Close mobile sidebar after selecting
+      document.getElementById('sidebar').classList.add('mobile-closed');
+
+      renderRoomList();
+      updateRoomHighlights();
+    }
+
+    function clearSelection() {
+      state.selectedRoomId = null;
+      beaconGroup.visible = false;
+      build3DRoute(null);
+      detailCardEl.classList.add('hidden');
+      legendBarEl.classList.remove('md:hidden');
+      renderRoomList();
+      updateRoomHighlights();
+    }
+
+    function updateRoomHighlights() {
+      roomMeshes.forEach((mesh, id) => {
+        const room = ROOMS.find(r => r.id === id);
+        const matchesBlock = state.selectedBlock === 'ALL' || room.block === state.selectedBlock;
+        const isSelected = id === state.selectedRoomId;
+        const isHovered = id === state.hoveredRoomId;
+
+        if (isSelected) {
+          mesh.material.emissive.setHex(0xfbbf24);
+          mesh.material.emissiveIntensity = 0.65;
+          mesh.material.opacity = 1.0;
+          mesh.material.transparent = false;
+        } else if (isHovered) {
+          mesh.material.emissive.setHex(0xffffff);
+          mesh.material.emissiveIntensity = 0.35;
+          mesh.material.opacity = 1.0;
+          mesh.material.transparent = false;
+        } else {
+          mesh.material.emissive.setHex(mesh.userData.baseColor);
+          mesh.material.emissiveIntensity = matchesBlock ? 0.14 : 0.03;
+          mesh.material.transparent = !matchesBlock;
+          mesh.material.opacity = matchesBlock ? 1.0 : 0.25;
+        }
+      });
+    }
+
+    function renderRoomList() {
+      const q = state.searchQuery.trim().toLowerCase();
+      const filtered = ROOMS.filter(r => {
+        const matchBlock = state.selectedBlock === 'ALL' || r.block === state.selectedBlock;
+        const matchQuery = !q ||
+          r.code.toLowerCase().includes(q) ||
+          r.title.toLowerCase().includes(q) ||
+          r.type.toLowerCase().includes(q) ||
+          r.zone.toLowerCase().includes(q);
+        return matchBlock && matchQuery;
+      });
+
+      if (filtered.length === 0) {
+        roomListEl.innerHTML = `<div class="text-center py-8 text-xs text-slate-400">Mos xona topilmadi</div>`;
+        return;
+      }
+
+      roomListEl.innerHTML = filtered.map(r => {
+        const isSel = r.id === state.selectedRoomId;
+        const dotColor = BLOCK_COLORS[r.block].css;
+        return `
+          <button data-room-id="${r.id}" class="room-item w-full text-left px-3 py-2 rounded-xl transition flex items-center justify-between gap-2 ${
+            isSel
+              ? 'bg-amber-400/20 border border-amber-400/60 text-white'
+              : 'bg-slate-800/45 border border-transparent hover:bg-slate-800/85 hover:border-slate-700 text-slate-200'
+          }">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${dotColor}"></span>
+              <div class="min-w-0">
+                <div class="text-xs font-bold truncate">${r.code} <span class="font-normal text-slate-400">· ${r.type}</span></div>
+                <div class="text-[11px] text-slate-400 truncate">${r.title}</div>
+              </div>
+            </div>
+            <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-900/70 text-slate-300 shrink-0">${r.zone}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    // Event delegation for room list
+    roomListEl.addEventListener('click', (e) => {
+      const btn = e.target.closest('.room-item');
+      if (btn) {
+        selectRoom(btn.dataset.roomId, true);
+      }
+    });
+
+    // Search input
+    const searchInput = document.getElementById('search-input');
+    const clearSearchBtn = document.getElementById('btn-clear-search');
+    searchInput.addEventListener('input', (e) => {
+      state.searchQuery = e.target.value;
+      clearSearchBtn.classList.toggle('hidden', !state.searchQuery);
+      renderRoomList();
+    });
+    clearSearchBtn.addEventListener('click', () => {
+      searchInput.value = '';
+      state.searchQuery = '';
+      clearSearchBtn.classList.add('hidden');
+      renderRoomList();
+    });
+
+    // Block filter pills
+    document.getElementById('block-filters').addEventListener('click', (e) => {
+      const pill = e.target.closest('.filter-pill');
+      if (!pill) return;
+      state.selectedBlock = pill.dataset.block;
+      document.querySelectorAll('.filter-pill').forEach(p => {
+        p.classList.remove('ring-2', 'ring-amber-400', 'bg-amber-400', 'text-slate-950');
+        if (p.dataset.block === 'ALL') {
+          p.classList.add('bg-slate-700/60', 'text-slate-200');
+        }
+      });
+      if (pill.dataset.block === 'ALL') {
+        pill.classList.remove('bg-slate-700/60', 'text-slate-200');
+        pill.classList.add('bg-amber-400', 'text-slate-950');
+      } else {
+        pill.classList.add('ring-2', 'ring-amber-400');
+      }
+      renderRoomList();
+      updateRoomHighlights();
+    });
+
+    // View mode buttons
+    document.getElementById('mode-exterior').addEventListener('click', () => setViewMode('exterior'));
+    document.getElementById('mode-floor2').addEventListener('click', () => setViewMode('floor2'));
+    document.getElementById('mode-topdown').addEventListener('click', () => setViewMode('topdown'));
+
+    // Lighting, Auto-rotate, Zoom, Reset buttons
+    document.getElementById('btn-lighting').addEventListener('click', () => {
+      setLightingMode(state.lightingMode === 'maket' ? 'day' : 'maket');
+    });
+
+    document.getElementById('btn-autorotate').addEventListener('click', (e) => {
+      state.autoRotate = !state.autoRotate;
+      e.currentTarget.classList.toggle('text-amber-300', state.autoRotate);
+      e.currentTarget.classList.toggle('border-amber-400/50', state.autoRotate);
+    });
+
+    document.getElementById('btn-zoom-in').addEventListener('click', () => {
+      camCtrl.desiredRadius = Math.max(camCtrl.minRadius, camCtrl.desiredRadius * 0.8);
+    });
+
+    document.getElementById('btn-zoom-out').addEventListener('click', () => {
+      camCtrl.desiredRadius = Math.min(camCtrl.maxRadius, camCtrl.desiredRadius * 1.25);
+    });
+
+    document.getElementById('btn-reset-cam').addEventListener('click', () => {
+      setCameraPreset(state.viewMode);
+    });
+
+    // Mobile sidebar toggle
+    document.getElementById('btn-toggle-sidebar').addEventListener('click', () => {
+      document.getElementById('sidebar').classList.toggle('mobile-closed');
+    });
+    document.getElementById('btn-close-sidebar').addEventListener('click', () => {
+      document.getElementById('sidebar').classList.add('mobile-closed');
+    });
+
+    // 3-Step Guide toggle & quick route button
+    document.getElementById('btn-toggle-guide').addEventListener('click', () => {
+      state.guideOpen = !state.guideOpen;
+      document.getElementById('guide-body').classList.toggle('hidden', !state.guideOpen);
+      document.getElementById('guide-chevron').style.transform = state.guideOpen ? 'rotate(0deg)' : 'rotate(180deg)';
+    });
+
+    document.getElementById('btn-show-entrance-route').addEventListener('click', () => {
+      selectRoom('ZINA', true);
+    });
+
+    // Room Detail Card controls
+    document.getElementById('btn-close-detail').addEventListener('click', clearSelection);
+
+    document.getElementById('btn-toggle-route').addEventListener('click', () => {
+      state.showRoute = !state.showRoute;
+      const room = ROOMS.find(r => r.id === state.selectedRoomId);
+      build3DRoute(room ? room.route : null);
+      document.getElementById('btn-route-label').textContent = state.showRoute ? 'Yo\'lni yashirish' : 'Yo\'lni ko\'rsatish';
+    });
+
+    document.getElementById('btn-focus-room').addEventListener('click', () => {
+      if (state.selectedRoomId) selectRoom(state.selectedRoomId, false);
+    });
+
+    // =========================================================================
+    // 12. ANIMATION LOOP & RESIZE
+    // =========================================================================
+    let upperLift = 0; // 0 = exterior closed, 1 = lifted/hidden for cutaway
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const elapsed = clock.getElapsedTime();
+
+      // Auto-rotate
+      if (state.autoRotate && !camCtrl.isDragging) {
+        camCtrl.desiredTheta += dt * 0.22;
+      }
+
+      // Smooth camera interpolation
+      const damp = 1 - Math.exp(-8 * dt);
+      camCtrl.theta += (camCtrl.desiredTheta - camCtrl.theta) * damp;
+      camCtrl.phi += (camCtrl.desiredPhi - camCtrl.phi) * damp;
+      camCtrl.radius += (camCtrl.desiredRadius - camCtrl.radius) * damp;
+      camCtrl.target.lerp(camCtrl.desiredTarget, damp);
+
+      const sinPhi = Math.sin(camCtrl.phi);
+      camera.position.set(
+        camCtrl.target.x + camCtrl.radius * sinPhi * Math.sin(camCtrl.theta),
+        camCtrl.target.y + camCtrl.radius * Math.cos(camCtrl.phi),
+        camCtrl.target.z + camCtrl.radius * sinPhi * Math.cos(camCtrl.theta)
+      );
+      camera.lookAt(camCtrl.target);
+
+      // Smoothly lift & hide upper floors when in 2-qavat cutaway or top-down mode
+      const targetLift = state.viewMode === 'exterior' ? 0 : 1;
+      upperLift += (targetLift - upperLift) * (1 - Math.exp(-7 * dt));
+      upperBuildingGroup.position.y = upperLift * 24;
+      upperBuildingGroup.visible = upperLift < 0.96;
+
+      // Animate selection beacon
+      if (beaconGroup.visible) {
+        const s = 1 + Math.sin(elapsed * 4.5) * 0.22;
+        beaconRing.scale.set(s, s, 1);
+        beaconPin.position.y = 3.0 + Math.sin(elapsed * 4.5) * 0.45;
+        beaconPin.rotation.y = elapsed * 2.2;
+      }
+
+      // Animate flowing route dots
+      if (routeCurve && routeDots.length > 0) {
+        routeDots.forEach(item => {
+          const t = (item.offset + elapsed * 0.18) % 1;
+          const pos = routeCurve.getPointAt(t);
+          item.mesh.position.copy(pos);
+        });
+      }
+
+      updateRoomHighlights();
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // Init UI & Start
+    lucide.createIcons();
+    renderRoomList();
+    setViewMode('exterior');
+    setLightingMode('maket');
+    animate();
+  </script>
+</body>
+</html>
